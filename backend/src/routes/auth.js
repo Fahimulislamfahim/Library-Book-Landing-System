@@ -37,7 +37,7 @@ router.post('/register', async (req, res) => {
         name: String(name).trim(),
         email: normalizedEmail,
         password: hashedPassword,
-        role: 'member',
+        role: 'User',
       },
       select: { id: true, name: true, email: true, role: true, createdAt: true },
     });

@@ -22,23 +22,23 @@ async function main() {
 
   const member1 = await prisma.user.upsert({
     where: { email: 'alice@library.com' },
-    update: { password: memberPassword, role: 'member' },
+    update: { password: memberPassword, role: 'User' },
     create: {
       name: 'Alice Johnson',
       email: 'alice@library.com',
       password: memberPassword,
-      role: 'member',
+      role: 'User',
     },
   });
 
   const member2 = await prisma.user.upsert({
     where: { email: 'bob@library.com' },
-    update: { password: memberPassword, role: 'member' },
+    update: { password: memberPassword, role: 'User' },
     create: {
       name: 'Bob Smith',
       email: 'bob@library.com',
       password: memberPassword,
-      role: 'member',
+      role: 'User',
     },
   });
 
