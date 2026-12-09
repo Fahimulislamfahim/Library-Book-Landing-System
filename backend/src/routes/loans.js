@@ -34,7 +34,7 @@ router.get('/', authenticate, requireRole('admin'), async (req, res) => {
   }
 });
 
-router.post('/borrow', authenticate, requireRole('User', 'admin'), async (req, res) => {
+router.post('/borrow', authenticate, requireRole('member', 'admin'), async (req, res) => {
   try {
     const bookId = Number(req.body.bookId);
     if (Number.isNaN(bookId)) {
@@ -90,7 +90,7 @@ router.post('/borrow', authenticate, requireRole('User', 'admin'), async (req, r
   }
 });
 
-router.post('/:id/return', authenticate, requireRole('User', 'admin'), async (req, res) => {
+router.post('/:id/return', authenticate, requireRole('member', 'admin'), async (req, res) => {
   try {
     const loanId = Number(req.params.id);
     if (Number.isNaN(loanId)) {

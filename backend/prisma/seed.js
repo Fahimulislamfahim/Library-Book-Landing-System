@@ -4,14 +4,14 @@ import bcrypt from 'bcryptjs';
 const prisma = new PrismaClient();
 
 async function main() {
-  console.log('Seeding database with sample users (User, admin), books, and loans...');
+  console.log('Seeding database with sample users (member, admin), books, and loans...');
 
-  const adminPassword = await bcrypt.hash('admin123', 10);
-  const userPassword = await bcrypt.hash('user123', 10);
+  const adminPassword = await bcrypt.hash('admin1234', 10);
+  const memberPassword = await bcrypt.hash('member1234', 10);
 
   const adminUser = await prisma.user.upsert({
     where: { email: 'admin@library.com' },
-    update: {},
+    update: { password: adminPassword, role: 'admin' },
     create: {
       name: 'Library Admin',
       email: 'admin@library.com',
@@ -20,25 +20,25 @@ async function main() {
     },
   });
 
-  const regularUser1 = await prisma.user.upsert({
+  const member1 = await prisma.user.upsert({
     where: { email: 'alice@library.com' },
-    update: {},
+    update: { password: memberPassword, role: 'member' },
     create: {
       name: 'Alice Johnson',
       email: 'alice@library.com',
-      password: userPassword,
-      role: 'User',
+      password: memberPassword,
+      role: 'member',
     },
   });
 
-  const regularUser2 = await prisma.user.upsert({
+  const member2 = await prisma.user.upsert({
     where: { email: 'bob@library.com' },
-    update: {},
+    update: { password: memberPassword, role: 'member' },
     create: {
       name: 'Bob Smith',
       email: 'bob@library.com',
-      password: userPassword,
-      role: 'User',
+      password: memberPassword,
+      role: 'member',
     },
   });
 
@@ -115,7 +115,6 @@ async function main() {
     books.push(upserted);
   }
 
-  // Create sample loans only if none exist yet so re-running seed is idempotent
   const existingLoansCount = await prisma.loan.count();
   if (existingLoansCount === 0) {
     const now = new Date();
@@ -126,29 +125,29 @@ async function main() {
     await prisma.loan.createMany({
       data: [
         {
-          userId: regularUser1.id,
-          bookId: books[0].id, // Clean Code
+          userId: member1.id,
+          bookId: books[0].id,
           borrowedAt: tenDaysAgo,
           dueDate: in14Days,
           status: 'BORROWED',
         },
         {
-          userId: regularUser1.id,
-          bookId: books[1].id, // DDIA
+          userId: member1.id,
+          bookId: books[1].id,
           borrowedAt: tenDaysAgo,
           dueDate: twoDaysAgo,
           status: 'OVERDUE',
         },
         {
-          userId: regularUser2.id,
-          bookId: books[3].id, // Atomic Habits
+          userId: member2.id,
+          bookId: books[3].id,
           borrowedAt: tenDaysAgo,
           dueDate: in14Days,
           status: 'BORROWED',
         },
         {
-          userId: regularUser2.id,
-          bookId: books[2].id, // Pragmatic Programmer (already returned)
+          userId: member2.id,
+          bookId: books[2].id,
           borrowedAt: tenDaysAgo,
           dueDate: in14Days,
           returnedAt: twoDaysAgo,
@@ -160,9 +159,9 @@ async function main() {
 
   console.log('Seed completed successfully!');
   console.log('Sample accounts:');
-  console.log(`  admin -> ${adminUser.email} / admin123 (role: ${adminUser.role})`);
-  console.log(`  User  -> ${regularUser1.email} / user123 (role: ${regularUser1.role})`);
-  console.log(`  User  -> ${regularUser2.email} / user123 (role: ${regularUser2.role})`);
+  console.log(`  admin  -> ${adminUser.email} / admin1234 (role: ${adminUser.role})`);
+  console.log(`  member -> ${member1.email} / member1234 (role: ${member1.role})`);
+  console.log(`  member -> ${member2.email} / member1234 (role: ${member2.role})`);
 }
 
 main()
