@@ -13,8 +13,12 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  FormControl,
   Grid,
+  InputLabel,
+  MenuItem,
   Paper,
+  Select,
   Stack,
   Tab,
   Table,
@@ -46,6 +50,11 @@ export default function App() {
   const [books, setBooks] = useState([]);
   const [myLoans, setMyLoans] = useState([]);
   const [search, setSearch] = useState('');
+  const [sortBy, setSortBy] = useState('');
+  const [order, setOrder] = useState('asc');
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [totalBooks, setTotalBooks] = useState(0);
   const [alert, setAlert] = useState({ severity: 'info', text: '' });
 
   // F1: Registration & Login state
@@ -76,12 +85,25 @@ export default function App() {
     }
   }, [user]);
 
-  async function loadBooks(query = search) {
+  async function loadBooks({
+    q = search,
+    sort = sortBy,
+    ord = order,
+    pg = page,
+  } = {}) {
     try {
       const params = new URLSearchParams();
-      if (query.trim()) params.set('search', query.trim());
+      if (q.trim()) params.set('search', q.trim());
+      if (sort) {
+        params.set('sortBy', sort);
+        params.set('order', ord);
+      }
+      params.set('page', String(pg));
       const data = await apiRequest(`/books?${params.toString()}`);
       setBooks(data.books);
+      setPage(data.page ?? pg);
+      setTotalPages(data.totalPages ?? 1);
+      setTotalBooks(data.totalBooks ?? data.books.length);
     } catch (err) {
       setAlert({ severity: 'error', text: err.message });
     }
@@ -159,7 +181,15 @@ export default function App() {
     try {
       await apiRequest(`/books/${editingBook.id}`, {
         method: 'PUT',
-        body: JSON.stringify(editingBook),
+        body: JSON.stringify({
+          title: editingBook.title,
+          author: editingBook.author,
+          isbn: editingBook.isbn,
+          category: editingBook.category,
+          publishedYear: Number(editingBook.publishedYear),
+          totalCopies: Number(editingBook.totalCopies),
+          description: editingBook.description ?? '',
+        }),
       });
       setEditingBook(null);
       setAlert({ severity: 'success', text: 'Book updated successfully.' });
@@ -326,23 +356,68 @@ export default function App() {
         )}
 
         <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 3 }}>
-          <Tab label={`Catalog (${books.length})`} />
+          <Tab label={`Catalog (${totalBooks})`} />
           {user && <Tab label={`My Loans (${myLoans.length})`} />}
           {user?.role === 'admin' && <Tab label="Admin: Manage Books" />}
         </Tabs>
 
         {tab === 0 && (
           <Box>
-            <TextField
-              label="Search books by title, author, or ISBN"
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                loadBooks(e.target.value);
-              }}
-              fullWidth
-              sx={{ mb: 3, bgcolor: 'background.paper' }}
-            />
+            <Grid container spacing={2} sx={{ mb: 3 }}>
+              <Grid size={{ xs: 12, md: 6 }}>
+                <TextField
+                  label="Search by title or author"
+                  value={search}
+                  onChange={(e) => {
+                    const nextSearch = e.target.value;
+                    setSearch(nextSearch);
+                    setPage(1);
+                    loadBooks({ q: nextSearch, pg: 1 });
+                  }}
+                  fullWidth
+                  sx={{ bgcolor: 'background.paper' }}
+                />
+              </Grid>
+              <Grid size={{ xs: 6, md: 3 }}>
+                <FormControl fullWidth sx={{ bgcolor: 'background.paper' }}>
+                  <InputLabel id="sort-by-label">Sort By</InputLabel>
+                  <Select
+                    labelId="sort-by-label"
+                    label="Sort By"
+                    value={sortBy}
+                    onChange={(e) => {
+                      const nextSort = e.target.value;
+                      setSortBy(nextSort);
+                      setPage(1);
+                      loadBooks({ sort: nextSort, pg: 1 });
+                    }}
+                  >
+                    <MenuItem value="">Default</MenuItem>
+                    <MenuItem value="title">Title</MenuItem>
+                    <MenuItem value="year">Year</MenuItem>
+                  </Select>
+                </FormControl>
+              </Grid>
+              <Grid size={{ xs: 6, md: 3 }}>
+                <FormControl fullWidth sx={{ bgcolor: 'background.paper' }} disabled={!sortBy}>
+                  <InputLabel id="sort-order-label">Order</InputLabel>
+                  <Select
+                    labelId="sort-order-label"
+                    label="Order"
+                    value={order}
+                    onChange={(e) => {
+                      const nextOrder = e.target.value;
+                      setOrder(nextOrder);
+                      setPage(1);
+                      loadBooks({ ord: nextOrder, pg: 1 });
+                    }}
+                  >
+                    <MenuItem value="asc">Ascending</MenuItem>
+                    <MenuItem value="desc">Descending</MenuItem>
+                  </Select>
+                </FormControl>
+              </Grid>
+            </Grid>
 
             <Grid container spacing={2}>
               {books.map((book) => (
@@ -385,6 +460,46 @@ export default function App() {
                 </Grid>
               ))}
             </Grid>
+
+            {books.length === 0 && (
+              <Paper sx={{ p: 3, textAlign: 'center', mt: 2 }}>
+                <Typography color="text.secondary">No books found.</Typography>
+              </Paper>
+            )}
+
+            <Stack
+              direction="row"
+              spacing={2}
+              justifyContent="center"
+              alignItems="center"
+              sx={{ mt: 3 }}
+            >
+              <Button
+                variant="outlined"
+                disabled={page <= 1}
+                onClick={() => {
+                  const nextPage = page - 1;
+                  setPage(nextPage);
+                  loadBooks({ pg: nextPage });
+                }}
+              >
+                Previous
+              </Button>
+              <Typography variant="body2">
+                Page {page} of {totalPages} ({totalBooks} books)
+              </Typography>
+              <Button
+                variant="outlined"
+                disabled={page >= totalPages}
+                onClick={() => {
+                  const nextPage = page + 1;
+                  setPage(nextPage);
+                  loadBooks({ pg: nextPage });
+                }}
+              >
+                Next
+              </Button>
+            </Stack>
           </Box>
         )}
 
@@ -489,7 +604,7 @@ export default function App() {
                   </Grid>
                   <Grid size={{ xs: 12, sm: 4 }}>
                     <TextField
-                      label="ISBN"
+                      label="ISBN (10 or 13 digits)"
                       value={newBook.isbn}
                       onChange={(e) => setNewBook({ ...newBook, isbn: e.target.value })}
                       required
@@ -552,6 +667,7 @@ export default function App() {
                   <TableRow>
                     <TableCell>Title</TableCell>
                     <TableCell>Author</TableCell>
+                    <TableCell>Year</TableCell>
                     <TableCell>ISBN</TableCell>
                     <TableCell>Copies</TableCell>
                     <TableCell>Actions</TableCell>
@@ -562,6 +678,7 @@ export default function App() {
                     <TableRow key={book.id}>
                       <TableCell>{book.title}</TableCell>
                       <TableCell>{book.author}</TableCell>
+                      <TableCell>{book.publishedYear}</TableCell>
                       <TableCell>{book.isbn}</TableCell>
                       <TableCell>
                         {book.availableCopies}/{book.totalCopies}
@@ -590,6 +707,39 @@ export default function App() {
                 </TableBody>
               </Table>
             </TableContainer>
+
+            <Stack
+              direction="row"
+              spacing={2}
+              justifyContent="center"
+              alignItems="center"
+            >
+              <Button
+                variant="outlined"
+                disabled={page <= 1}
+                onClick={() => {
+                  const nextPage = page - 1;
+                  setPage(nextPage);
+                  loadBooks({ pg: nextPage });
+                }}
+              >
+                Previous
+              </Button>
+              <Typography variant="body2">
+                Page {page} of {totalPages} ({totalBooks} books)
+              </Typography>
+              <Button
+                variant="outlined"
+                disabled={page >= totalPages}
+                onClick={() => {
+                  const nextPage = page + 1;
+                  setPage(nextPage);
+                  loadBooks({ pg: nextPage });
+                }}
+              >
+                Next
+              </Button>
+            </Stack>
           </Stack>
         )}
       </Container>
@@ -612,9 +762,24 @@ export default function App() {
                 fullWidth
               />
               <TextField
+                label="ISBN (10 or 13 digits)"
+                value={editingBook.isbn}
+                onChange={(e) => setEditingBook({ ...editingBook, isbn: e.target.value })}
+                fullWidth
+              />
+              <TextField
                 label="Category"
                 value={editingBook.category}
                 onChange={(e) => setEditingBook({ ...editingBook, category: e.target.value })}
+                fullWidth
+              />
+              <TextField
+                label="Published Year"
+                type="number"
+                value={editingBook.publishedYear}
+                onChange={(e) =>
+                  setEditingBook({ ...editingBook, publishedYear: Number(e.target.value) })
+                }
                 fullWidth
               />
               <TextField
@@ -625,6 +790,14 @@ export default function App() {
                   setEditingBook({ ...editingBook, totalCopies: Number(e.target.value) })
                 }
                 fullWidth
+              />
+              <TextField
+                label="Description"
+                value={editingBook.description || ''}
+                onChange={(e) => setEditingBook({ ...editingBook, description: e.target.value })}
+                fullWidth
+                multiline
+                rows={2}
               />
             </Stack>
           </DialogContent>
