@@ -125,8 +125,12 @@ export default function App() {
   async function handleReturn(loanId) {
     setMessage({ type: '', text: '' });
     try {
-      await apiRequest(`/loans/${loanId}/return`, { method: 'POST' });
-      setMessage({ type: 'success', text: 'Book returned successfully!' });
+      const data = await apiRequest(`/loans/${loanId}/return`, { method: 'POST' });
+      const fine = data.loan?.fine ?? 0;
+      setMessage({
+        type: fine > 0 ? 'error' : 'success',
+        text: data.message || (fine > 0 ? `Returned late. Fine: ${fine} BDT` : 'Book returned successfully!'),
+      });
       loadBooks();
       loadMyLoans();
       if (user?.role === 'admin') loadAllLoans();
@@ -170,6 +174,7 @@ export default function App() {
   }
 
   const categories = ['All', ...new Set(books.map((b) => b.category))];
+  const activeLoanCount = myLoans.filter((l) => l.status !== 'RETURNED').length;
 
   return (
     <div className="container">
@@ -360,7 +365,12 @@ export default function App() {
 
       {tab === 'loans' && user && (
         <div className="card">
-          <h2 style={{ marginBottom: '1rem' }}>My Borrowed Books</h2>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+            <h2>My Borrowed Books</h2>
+            <span className={`badge ${activeLoanCount >= 3 ? 'badge-warn' : 'badge-user'}`}>
+              {activeLoanCount} / 3 active loans
+            </span>
+          </div>
           <table>
             <thead>
               <tr>
@@ -368,37 +378,48 @@ export default function App() {
                 <th>Borrowed</th>
                 <th>Due Date</th>
                 <th>Status</th>
+                <th>Fine</th>
                 <th>Action</th>
               </tr>
             </thead>
             <tbody>
-              {myLoans.map((loan) => (
-                <tr key={loan.id}>
-                  <td>{loan.book.title}</td>
-                  <td>{new Date(loan.borrowedAt).toLocaleDateString()}</td>
-                  <td>{new Date(loan.dueDate).toLocaleDateString()}</td>
-                  <td>
-                    <span
-                      className={`badge ${
-                        loan.status === 'RETURNED'
-                          ? 'badge-ok'
-                          : loan.status === 'OVERDUE'
-                          ? 'badge-warn'
-                          : 'badge-user'
-                      }`}
-                    >
-                      {loan.status}
-                    </span>
-                  </td>
-                  <td>
-                    {loan.status !== 'RETURNED' && (
-                      <button className="btn btn-secondary" onClick={() => handleReturn(loan.id)}>
-                        Return
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
+              {myLoans.map((loan) => {
+                const isOverdue = loan.status !== 'RETURNED' && new Date(loan.dueDate) < new Date();
+                return (
+                  <tr key={loan.id}>
+                    <td>{loan.book.title}</td>
+                    <td>{new Date(loan.borrowedAt).toLocaleDateString()}</td>
+                    <td>{new Date(loan.dueDate).toLocaleDateString()}</td>
+                    <td>
+                      <span
+                        className={`badge ${
+                          loan.status === 'RETURNED'
+                            ? 'badge-ok'
+                            : isOverdue
+                            ? 'badge-warn'
+                            : 'badge-user'
+                        }`}
+                      >
+                        {loan.status === 'RETURNED' ? 'RETURNED' : isOverdue ? 'OVERDUE' : loan.status}
+                      </span>
+                    </td>
+                    <td>
+                      {loan.fine > 0 ? (
+                        <span className="badge badge-warn">{loan.fine} BDT</span>
+                      ) : (
+                        <span className="book-meta">—</span>
+                      )}
+                    </td>
+                    <td>
+                      {loan.status !== 'RETURNED' && (
+                        <button className="btn btn-secondary" onClick={() => handleReturn(loan.id)}>
+                          Return
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
