@@ -4,6 +4,17 @@ import { authenticate, requireRole } from '../middleware/auth.js';
 
 const router = Router();
 
+const MAX_ACTIVE_LOANS = 3;
+const FINE_PER_DAY = 5;
+
+// Pure function, easy to explain/test on its own: days late * 5 BDT, 0 if on time or early.
+export function calculateFine(dueDate, returnedAt) {
+  const msLate = new Date(returnedAt) - new Date(dueDate);
+  if (msLate <= 0) return 0;
+  const daysLate = Math.ceil(msLate / (24 * 60 * 60 * 1000));
+  return daysLate * FINE_PER_DAY;
+}
+
 router.get('/my', authenticate, async (req, res) => {
   try {
     const loans = await prisma.loan.findMany({
@@ -61,6 +72,16 @@ router.post('/borrow', authenticate, requireRole('member', 'admin'), async (req,
         return { status: 409, error: 'You already have an active loan for this book' };
       }
 
+      const activeLoanCount = await tx.loan.count({
+        where: {
+          userId: req.user.id,
+          status: { in: ['BORROWED', 'OVERDUE'] },
+        },
+      });
+      if (activeLoanCount >= MAX_ACTIVE_LOANS) {
+        return { status: 400, error: `You already have ${MAX_ACTIVE_LOANS} active loans. Return a book before borrowing another.` };
+      }
+
       const dueDate = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000);
       const loan = await tx.loan.create({
         data: {
@@ -109,11 +130,15 @@ router.post('/:id/return', authenticate, requireRole('member', 'admin'), async (
         return { status: 400, error: 'Book has already been returned' };
       }
 
+      const returnedAt = new Date();
+      const fine = calculateFine(loan.dueDate, returnedAt);
+
       const updatedLoan = await tx.loan.update({
         where: { id: loanId },
         data: {
           status: 'RETURNED',
-          returnedAt: new Date(),
+          returnedAt,
+          fine,
         },
         include: { book: true },
       });
@@ -123,13 +148,16 @@ router.post('/:id/return', authenticate, requireRole('member', 'admin'), async (
         data: { availableCopies: { increment: 1 } },
       });
 
-      return { status: 200, loan: updatedLoan };
+      return { status: 200, loan: updatedLoan, fine };
     });
 
     if (result.error) {
       return res.status(result.status).json({ error: result.error });
     }
-    res.json({ loan: result.loan });
+    res.json({
+      loan: result.loan,
+      message: result.fine > 0 ? `Returned late. Fine: ${result.fine} BDT` : 'Returned on time',
+    });
   } catch (err) {
     console.error('Return error:', err);
     res.status(500).json({ error: 'Internal server error' });

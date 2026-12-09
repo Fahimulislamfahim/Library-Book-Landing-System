@@ -209,6 +209,8 @@ export default function App() {
     }
   }
 
+  const activeLoanCount = myLoans.filter((loan) => loan.status !== 'RETURNED').length;
+
   async function handleBorrow(bookId) {
     try {
       await apiRequest('/loans/borrow', {
@@ -225,8 +227,14 @@ export default function App() {
 
   async function handleReturn(loanId) {
     try {
-      await apiRequest(`/loans/${loanId}/return`, { method: 'POST' });
-      setAlert({ severity: 'success', text: 'Book returned.' });
+      const data = await apiRequest(`/loans/${loanId}/return`, { method: 'POST' });
+      const fine = data.loan?.fine ?? data.fine ?? 0;
+      setAlert({
+        severity: fine > 0 ? 'warning' : 'success',
+        text:
+          data.message ||
+          (fine > 0 ? `Returned late. Fine: ${fine} BDT` : 'Book returned successfully.'),
+      });
       loadBooks();
       loadMyLoans();
     } catch (err) {
@@ -496,48 +504,76 @@ export default function App() {
         )}
 
         {tab === 1 && user && (
-          <TableContainer component={Paper}>
-            <Table>
-              <TableHead>
-                <TableRow>
-                  <TableCell>Book</TableCell>
-                  <TableCell>Borrowed</TableCell>
-                  <TableCell>Due Date</TableCell>
-                  <TableCell>Status</TableCell>
-                  <TableCell>Action</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {myLoans.map((loan) => (
-                  <TableRow key={loan.id}>
-                    <TableCell>{loan.book.title}</TableCell>
-                    <TableCell>{new Date(loan.borrowedAt).toLocaleDateString()}</TableCell>
-                    <TableCell>{new Date(loan.dueDate).toLocaleDateString()}</TableCell>
-                    <TableCell>
-                      <Chip
-                        label={loan.status}
-                        size="small"
-                        color={
-                          loan.status === 'RETURNED'
-                            ? 'success'
-                            : loan.status === 'OVERDUE'
-                            ? 'error'
-                            : 'primary'
-                        }
-                      />
-                    </TableCell>
-                    <TableCell>
-                      {loan.status !== 'RETURNED' && (
-                        <Button size="small" variant="outlined" onClick={() => handleReturn(loan.id)}>
-                          Return
-                        </Button>
-                      )}
-                    </TableCell>
+          <Box>
+            <Stack direction="row" spacing={2} alignItems="center" sx={{ mb: 2 }}>
+              <Typography variant="h6">My Borrowed Books</Typography>
+              <Chip
+                label={`${activeLoanCount} / 3 active loans`}
+                size="small"
+                color={activeLoanCount >= 3 ? 'warning' : 'primary'}
+              />
+            </Stack>
+            <TableContainer component={Paper}>
+              <Table>
+                <TableHead>
+                  <TableRow>
+                    <TableCell>Book</TableCell>
+                    <TableCell>Borrowed</TableCell>
+                    <TableCell>Due Date</TableCell>
+                    <TableCell>Status</TableCell>
+                    <TableCell>Fine</TableCell>
+                    <TableCell>Action</TableCell>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </TableContainer>
+                </TableHead>
+                <TableBody>
+                  {myLoans.map((loan) => {
+                    const isOverdue =
+                      loan.status !== 'RETURNED' && new Date(loan.dueDate) < new Date();
+                    return (
+                      <TableRow key={loan.id}>
+                        <TableCell>{loan.book.title}</TableCell>
+                        <TableCell>{new Date(loan.borrowedAt).toLocaleDateString()}</TableCell>
+                        <TableCell>{new Date(loan.dueDate).toLocaleDateString()}</TableCell>
+                        <TableCell>
+                          <Chip
+                            label={
+                              loan.status === 'RETURNED'
+                                ? 'RETURNED'
+                                : isOverdue
+                                ? 'OVERDUE'
+                                : loan.status
+                            }
+                            size="small"
+                            color={
+                              loan.status === 'RETURNED'
+                                ? 'success'
+                                : isOverdue
+                                ? 'warning'
+                                : 'primary'
+                            }
+                          />
+                        </TableCell>
+                        <TableCell>
+                          {loan.fine > 0 ? `${loan.fine} BDT` : '—'}
+                        </TableCell>
+                        <TableCell>
+                          {loan.status !== 'RETURNED' && (
+                            <Button
+                              size="small"
+                              variant="outlined"
+                              onClick={() => handleReturn(loan.id)}
+                            >
+                              Return
+                            </Button>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          </Box>
         )}
 
         {tab === 2 && user?.role === 'admin' && (
